@@ -300,7 +300,7 @@ function submitForm() {
 }
 
 /** 删除按钮操作 */
-/* function handleDelete(row) {
+function handleDelete(row) {
   const _ids = row.id || ids.value
   proxy.$modal.confirm('是否确认删除护理项目编号为"' + _ids + '"的数据项？').then(function() {
     return delProject(_ids)
@@ -308,7 +308,7 @@ function submitForm() {
     getList()
     proxy.$modal.msgSuccess("删除成功")
   }).catch(() => {})
-} */
+}
 /** 切换状态操作 */
 function handleEnable(row) {
   const _ids = row.id || ids.value

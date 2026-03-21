@@ -9,8 +9,23 @@
           @keyup.enter="handleQuery"
         />
       </el-form-item>
+      <el-form-item label="状态" prop="status">
+        <el-select
+          v-model="queryParams.status"
+          clearable
+          placeholder="请选择状态"
+          style="width: 240px"
+        >
+        <el-option
+          v-for="item in nursing_level_status"
+          :key="item.value"
+          :label="item.label"
+          :value="item.value"
+        />
+        </el-select>
+      </el-form-item>
       <el-form-item>
-        <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
+        <el-button type="success" icon="Search" @click="handleQuery">搜索</el-button>
         <el-button icon="Refresh" @click="resetQuery">重置</el-button>
       </el-form-item>
     </el-form>
@@ -18,14 +33,14 @@
     <el-row :gutter="10" class="mb8">
       <el-col :span="1.5">
         <el-button
-          type="primary"
+          type="success"
           plain
           icon="Plus"
           @click="handleAdd"
           v-hasPermi="['nursing:level:add']"
         >新增</el-button>
       </el-col>
-      <el-col :span="1.5">
+      <!-- <el-col :span="1.5">
         <el-button
           type="success"
           plain
@@ -53,27 +68,33 @@
           @click="handleExport"
           v-hasPermi="['nursing:level:export']"
         >导出</el-button>
-      </el-col>
+      </el-col> -->
       <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
     </el-row>
 
     <el-table v-loading="loading" :data="levelList" @selection-change="handleSelectionChange">
-      <el-table-column type="selection" width="55" align="center" />
-      <el-table-column label="主键ID" align="center" prop="id" />
+      <el-table-column label="序号" align="center" width="120" type="index" />
       <el-table-column label="等级名称" align="center" prop="name" />
-      <el-table-column label="护理计划ID" align="center" prop="planId" />
+      <el-table-column label="护理计划" align="center" prop="planName" />
       <el-table-column label="护理费用" align="center" prop="fee" />
-      <el-table-column label="状态" align="center" prop="status" />
+      <el-table-column label="状态" align="center" prop="status" >
+        <template #default="scope">
+          <el-tag :type="scope.row.status == 1 ? 'success' : 'danger'">
+            {{ scope.row.status == 1 ? '启用' : '禁用' }}
+          </el-tag>
+        </template>
+      </el-table-column>
       <el-table-column label="等级说明" align="center" prop="description" />
       <el-table-column label="创建时间" align="center" prop="createTime" width="180">
         <template #default="scope">
-          <span>{{ parseTime(scope.row.createTime, '{y}-{m}-{d}') }}</span>
+          <span>{{ parseTime(scope.row.createTime, '{y}-{m}-{d} {h}:{i}:{s}') }}</span>
         </template>
       </el-table-column>
       <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
         <template #default="scope">
           <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)" v-hasPermi="['nursing:level:edit']">修改</el-button>
           <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)" v-hasPermi="['nursing:level:remove']">删除</el-button>
+          <el-button link type="primary" :icon="scope.row.status == 1 ? 'Lock' : 'Unlock'" @click="handleEnable(scope.row)">{{ scope.row.status == 1 ? '禁用' : '启用' }}</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -92,11 +113,18 @@
         <el-form-item label="等级名称" prop="name">
           <el-input v-model="form.name" placeholder="请输入等级名称" />
         </el-form-item>
-        <el-form-item label="护理计划ID" prop="planId">
-          <el-input v-model="form.planId" placeholder="请输入护理计划ID" />
+        <el-form-item label="护理计划" prop="planId" >
+          <el-select v-model="form.planId" placeholder="请选择">
+            <el-option v-for="item in nursingPlanList" :key="item.id" :label="item.planName" :value="item.id" />
+          </el-select>
         </el-form-item>
         <el-form-item label="护理费用" prop="fee">
-          <el-input v-model="form.fee" placeholder="请输入护理费用" />
+          <el-input-number v-model="form.fee" placeholder="请输入护理费用" :step="100"></el-input-number>
+        </el-form-item>
+        <el-form-item label="状态" prop="status">
+          <el-radio-group v-model="form.status">
+            <el-radio v-for="dict in nursing_level_status" :value="dict.value">{{ dict.label }}</el-radio>
+          </el-radio-group>
         </el-form-item>
         <el-form-item label="等级说明" prop="description">
           <el-input v-model="form.description" placeholder="请输入等级说明" />
@@ -114,9 +142,11 @@
 
 <script setup name="Level">
 import { listLevel, getLevel, delLevel, addLevel, updateLevel } from "@/api/nursing/level"
+import { getAllNursingPlans } from "@/api/nursing/plan";
 
 const { proxy } = getCurrentInstance()
-
+const {nursing_level_status}=proxy.useDict("nursing_level_status")
+  
 const levelList = ref([])
 const open = ref(false)
 const loading = ref(true)
@@ -126,6 +156,7 @@ const single = ref(true)
 const multiple = ref(true)
 const total = ref(0)
 const title = ref("")
+
 
 const data = reactive({
   form: {},
@@ -222,6 +253,7 @@ function handleUpdate(row) {
   const _id = row.id || ids.value
   getLevel(_id).then(response => {
     form.value = response.data
+    form.value.status = String(form.value.status)
     open.value = true
     title.value = "修改护理等级"
   })
@@ -259,12 +291,33 @@ function handleDelete(row) {
   }).catch(() => {})
 }
 
+/** 切换状态操作 */
+function handleEnable(row) {
+  const _ids = row.id || ids.value
+  const data = { id: _ids, status: row.status == 1 ? 0 : 1 }
+  const msg=row.status == 1 ? '禁用' : '启用'
+  proxy.$modal.confirm(`是否确认${msg}护理等级？`).then(function() {
+    return updateLevel(data)
+  }).then(() => {
+    getList()
+    proxy.$modal.msgSuccess(`${msg}成功`)
+  }).catch(() => {})
+}
+
 /** 导出按钮操作 */
-function handleExport() {
+/* function handleExport() {
   proxy.download('nursing/level/export', {
     ...queryParams.value
   }, `level_${new Date().getTime()}.xlsx`)
+} */
+
+const nursingPlanList = ref([]);
+function getNursingPlanList() {
+  getAllNursingPlans().then(response => {
+    nursingPlanList.value = response.data
+  })
 }
 
 getList()
+getNursingPlanList();
 </script>
